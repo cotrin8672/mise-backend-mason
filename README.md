@@ -12,9 +12,12 @@ mise install mason:stylua
 mise exec mason:stylua -- stylua --version
 ```
 
-Or use a project configuration after installing the plugin.
+For a fully declarative setup, put both sections in `mise.toml`. A single `mise install` fetches the plugin and the tools. The plugin revision below pins the registry snapshot used in the Windows tests.
 
 ```toml
+[plugins]
+mason = "https://github.com/cotrin8672/mise-backend-mason.git#1eb1bb1a37571b4a39ad5b65ee5fed824a7e09b3"
+
 [tools]
 "mason:stylua" = "latest"
 "mason:lua-language-server" = "latest"

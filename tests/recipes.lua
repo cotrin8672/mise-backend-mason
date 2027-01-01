@@ -1,0 +1,45 @@
+-- Offline unit tests. Run from the repository root with nvim --clean -i NONE -l tests/recipes.lua
+package.path = "lib/?.lua;" .. package.path
+package.loaded.file = {join_path = vim.fs.joinpath}
+package.loaded.json = vim.json
+local registry = require("registry")
+local recipe = require("recipe")
+
+local function rejects(fn, ...)
+  local ok = pcall(fn, ...)
+  assert(not ok, "unexpected acceptance of " .. vim.inspect({...}))
+end
+
+for _, name in ipairs({"../x", "C:/x", "foo/./bar", "foo.", "//server", "/x", "a\\b",
+    "con.txt", "bin/LPT1", "folder/", "a//b", "x&y", "%PATH%", "a:b"}) do
+  rejects(recipe.path, name)
+end
+assert(recipe.path("node_modules/@org/name/bin.js"))
+rejects(registry.get, "NUL")
+rejects(registry.parse, {source={id="pkg:github/test/tool@1.0.0#foo"}})
+local npm = registry.parse({source={id="pkg:npm/%40scope%2Ffoo@1.0.0%2Bbuild"}})
+assert(npm.id == "@scope/foo" and npm.version == "1.0.0+build")
+local info = registry.parse({source={id="pkg:github/test/a@cli%2Fv2.3"}})
+assert(info.version == "2.3" and info.tag == "cli/v2.3")
+assert(recipe.render('{{ version | strip_prefix "v" }}', "v1.2.3") == "1.2.3")
+rejects(recipe.render, "{{unknown}}", "v1")
+assert(recipe.select({{file="x"}, {target="win",file="y"},
+  {target={"linux_x64","win_x64"},file="z"}}, "x64").file == "z")
+rejects(recipe.select, {{target="linux_x64", file="x"}}, "x64")
+
+local function github(asset)
+  local pkg = {source={id="pkg:github/test/app@v1.0",asset={file=asset}},
+    bin={app="{{source.asset.file}}"}}
+  return recipe.plan(registry.parse(pkg), "x64")
+end
+local p = github("a-{{version}}.ZIP:libexec/").downloads[1]
+assert(p.asset == "a-v1.0.ZIP" and p.archive == "a-v1.0.zip" and p.into == "libexec")
+assert(github("pkg.tgz").downloads[1].archive:match("%.tar%.gz$"))
+assert(github("pkg.vsix").downloads[1].archive:match("%.zip$"))
+assert(github("app-{{version}}.exe:app.exe").bins.app == "app.exe")
+rejects(github, "unsafe.zip:../")
+rejects(github, "pkg.exe.gz")
+rejects(github, "pkg.tar.zst")
+rejects(recipe.plan, registry.parse({source={id="pkg:github/test/foo@v1", build={run="echo test"}}}), "x64")
+rejects(recipe.plan, registry.parse({source={id="pkg:unknown/test@1"}}), "x64")
+print("recipe tests passed")

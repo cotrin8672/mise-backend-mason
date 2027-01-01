@@ -1,4 +1,7 @@
 [tools]
+"mason:eslint_d" = "latest"
+"mason:markdownlint" = "latest"
+"mason:shellcheck" = "latest"
 "mason:alejandra" = "latest"
 "mason:bash-language-server" = "latest"
 "mason:css-lsp" = "latest"

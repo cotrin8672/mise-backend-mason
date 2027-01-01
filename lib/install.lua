@@ -39,7 +39,7 @@ local function download(info, entry, ctx, payload, lock)
   elseif archive then
     local dir = entry.into and join(payload, entry.into) or payload
     file.mkdir(dir)
-    require("archiver").decompress(dest, dir, {strip_components = entry.strip or 0})
+    require("archiver").decompress(dest, dir)
   end
 end
 
@@ -76,16 +76,19 @@ function M.install(info, plan, ctx)
       args = "--git " .. repo .. " --tag " .. info.tag
     end
     run("cargo install --locked --root . " .. args .. " " .. info.id, payload)
+  elseif plan.build then
+    assert(ctx.options and tostring(ctx.options.build) == "true", "Source build requires build=true")
+    -- A codeload ZIP has no published digest. Check out the full commit ID
+    -- from the verified registry instead of maintaining a second version list.
+    run("git init --quiet", payload)
+    run("git fetch --quiet --no-tags --depth=1 https://github.com/" .. info.id .. ".git " .. info.tag, payload)
+    run("git checkout --quiet --detach " .. info.tag, payload)
+    file.remove(join(payload, ".git"), {recursive = true})
+    run("npm ci --ignore-scripts --no-audit --no-fund", payload)
+    run("npm run package", payload)
   else
-    if plan.build then
-      assert(ctx.options and tostring(ctx.options.build) == "true", "Source build requires build=true")
-    end
     local lock = json.decode(file.read(join(RUNTIME.pluginDirPath, "artifacts.json")))
     for _, entry in ipairs(plan.downloads) do download(info, entry, ctx, payload, lock) end
-    if plan.build then
-      run("npm ci --ignore-scripts --no-audit --no-fund", payload)
-      run("npm run package", payload)
-    end
   end
   require("launch").create(ctx.install_path, plan.bins)
 end

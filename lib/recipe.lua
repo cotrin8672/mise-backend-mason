@@ -75,8 +75,6 @@ function M.plan(info, platform)
     assert(not source.build.target and type(run) == "string" and run:match("^npm install%s+npm run package%s*$")
       and tag:match("^%x+$") and #tag == 40, "Unsupported source build")
     plan.build = true
-    plan.downloads[1] = {name = "source.zip", strip = 1,
-      url = "https://codeload.github.com/" .. info.id .. "/zip/" .. tag}
   elseif info.kind == "github" then
     local item = M.select(source.asset, platform)
     local asset = M.render(item.file, tag)

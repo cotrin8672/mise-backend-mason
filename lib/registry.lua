@@ -5,7 +5,7 @@ local M = {}
 
 local latest = "https://github.com/mason-org/mason-registry/releases/latest/download/"
 
--- Let mise control the lifetime of version listings. Cache only immutable content.
+-- A release publishes both hashes in one file.
 local function checksums()
   local response = require("http").get({url = latest .. "checksums.txt"})
   assert(response.status_code == 200, "Mason registry checksums unavailable: " .. response.status_code)
@@ -18,30 +18,41 @@ local function checksums()
     assert(sums["registry.json.zip"], "Missing archive checksum")
 end
 
-local function index(name)
-  local dir = assert(RUNTIME.cacheDirPath, "mise plugin cache unavailable")
+local function cached(dir, sha)
+  if not sha or #sha ~= 64 or not sha:match("^%x+$") then return end
+  local db = join(dir, sha .. ".json")
+  if file.exists(db) and require("checksum").digest(db, "sha256") == sha then
+    return json.decode(file.read(db))
+  end
+end
+
+local function refresh(dir, name)
   local digest = require("checksum").digest
-  -- A release can change between the checksums and archive requests.
+  -- Recheck the manifest if a release changes between the two requests.
   for attempt = 1, 2 do
     local index_sha, zip_sha = checksums()
-    local db = join(dir, index_sha .. ".json")
-    if file.exists(db) and digest(db, "sha256") == index_sha then
-      return json.decode(file.read(db))
-    end
     local tmp = join(dir, ("staging-%s-%d-%d"):format(name, math.random(1, 999999999), math.random(1, 999999999)))
     assert(not file.exists(tmp), "Registry staging collision")
     file.mkdir(tmp)
     local ok, result = pcall(function()
-      local zip = join(tmp, "registry.zip")
-      require("http").download_file({url = latest .. "registry.json.zip"}, zip)
-      if digest(zip, "sha256") ~= zip_sha then return nil end
-      require("archiver").decompress(zip, tmp)
-      local src = join(tmp, "registry.json")
-      assert(digest(src, "sha256") == index_sha, "Mason index checksum mismatch")
-      local data = json.decode(file.read(src))
-      -- Another concurrent install may have published the same verified index.
-      local moved, err = pcall(file.move, src, db)
-      if not moved and (not file.exists(db) or digest(db, "sha256") ~= index_sha) then error(err) end
+      local data = cached(dir, index_sha)
+      if not data then
+        local zip = join(tmp, "registry.zip")
+        require("http").download_file({url = latest .. "registry.json.zip"}, zip)
+        if digest(zip, "sha256") ~= zip_sha then return nil end
+        require("archiver").decompress(zip, tmp)
+        local src = join(tmp, "registry.json")
+        assert(digest(src, "sha256") == index_sha, "Mason index checksum mismatch")
+        data = json.decode(file.read(src))
+        local moved, err = pcall(file.move, src, join(dir, index_sha .. ".json"))
+        if not moved and not cached(dir, index_sha) then error(err) end
+      end
+      -- Publish the pointer last. Readers only see complete, verified indexes.
+      local pointer = join(tmp, "current")
+      local out = assert(io.open(pointer, "wb"))
+      assert(out:write(index_sha))
+      assert(out:close())
+      file.move(pointer, join(dir, "current"))
       return data
     end)
     file.remove(tmp, {recursive = true})
@@ -70,13 +81,36 @@ function M.parse(pkg)
   return {kind = kind, id = id, tag = tag, version = version, query = query, pkg = pkg}
 end
 
-function M.get(name)
-  assert(name:match("^[%w][%w_+.-]*$") and not name:match("%.$"), "Invalid Mason package name")
-  require("recipe").path(name)
-  for _, pkg in ipairs(index(name)) do
+local function lookup(index, name)
+  for _, pkg in ipairs(index or {}) do
     if pkg.name == name then return M.parse(pkg) end
   end
-  error("Unknown Mason package: " .. name .. " (use the registry package name, not the binary name)")
+end
+
+function M.get(name, version)
+  assert(name:match("^[%w][%w_+.-]*$") and not name:match("%.$"), "Invalid Mason package name")
+  require("recipe").path(name)
+  local dir = assert(RUNTIME.cacheDirPath, "mise plugin cache unavailable")
+  local pointer = join(dir, "current")
+  local stat = file.stat(pointer)
+  local info
+  if stat and stat.is_file then
+    local sha = file.read(pointer)
+    -- Avoid one network request per tool during bulk installs.
+    local age = os.time() - (stat.modified or 0)
+    if version or (age >= 0 and age < 300) then info = lookup(cached(dir, sha), name) end
+    if info and (not version or version == info.version) then return info end
+  end
+  if version then
+    -- mise may have resolved a version before the registry advanced.
+    for _, path in ipairs(file.list(dir)) do
+      local previous = lookup(cached(dir, path:match("(%x+)%.json$")), name)
+      if previous and previous.version == version then return previous end
+    end
+  end
+  info = lookup(refresh(dir, name), name)
+  assert(info, "Unknown Mason package: " .. name .. " (use the registry package name, not the binary name)")
+  return info
 end
 
 return M

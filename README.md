@@ -1,46 +1,47 @@
 # mise-backend-mason
 
-Install development tools by [Mason registry](https://github.com/mason-org/mason-registry) name with a [mise Lua backend](https://mise.jdx.dev/backend-plugin-development.html) on Windows. Neovim and mason.nvim are not required to install tools.
+Install LSP servers, formatters and linters by [Mason registry](https://github.com/mason-org/mason-registry) name on Linux, macOS and Windows. The [mise Lua backend](https://mise.jdx.dev/backend-plugin-development.html) works independently of Neovim.
 
 ## Usage
 
-Tested on Windows x64 with mise 2026.12.6. Enable experimental backends if required by your mise version.
-
-```powershell
-mise plugins install vfox-backend:mason https://github.com/cotrin8672/mise-backend-mason.git
-mise install mason:stylua
-mise exec mason:stylua -- stylua --version
-```
-
-For a fully declarative setup, put both sections in `mise.toml`. A single `mise install` fetches the plugin and the tools. The plugin revision below pins the registry snapshot used in the Windows tests.
+Put both sections in `mise.toml`. A single `mise install` fetches the plugin and the tools.
 
 ```toml
 [plugins]
-mason = "https://github.com/cotrin8672/mise-backend-mason.git#1eb1bb1a37571b4a39ad5b65ee5fed824a7e09b3"
+mason = "https://github.com/cotrin8672/mise-backend-mason.git"
 
 [tools]
 "mason:stylua" = "latest"
 "mason:lua-language-server" = "latest"
 "mason:typescript-language-server" = "latest"
+"mason:tsgo" = { version = "latest", prerelease = true }
 ```
 
-Run `mise install`, then launch your editor inside the activated environment or with `mise exec -- nvim`. Configure the editor to find servers on PATH. This plugin does not configure LSP clients, Mason receipts, editor plugins or the global PATH. For Kotlin LSP it also exports `KOTLIN_LSP_DIR`.
+Run `mise exec -- stylua --version` or start the editor from a mise-activated shell. Configure the editor to find servers on PATH. Activation also sets `KOTLIN_LSP_DIR` for Kotlin LSP. The plugin leaves editor configuration, mason.nvim receipts and the global PATH alone.
 
-## Scope
+## How updates work
 
-- The registry snapshot in `registry.lock.json` provides one version per package. `latest` selects that snapshot's version. Pin the plugin with a Git URL ending in `#<commit>` to keep an older snapshot. A plugin update can drop older versions. Pin prerelease tools like tsgo explicitly.
-- Built-in Lua modules handle platform selection, registry caching, downloads, SHA-256 checks, extraction, files and launchers. Native executable directories can expose sibling binaries on PATH. Renamed tools and scripts use relative Windows `.cmd` launchers.
-- Supported recipes include Windows GitHub assets, pinned generic downloads, npm packages with exact versions and Cargo crates. Unsupported templates, archives, builds and package sources fail explicitly. A registry entry alone does not guarantee installability.
-- Provide Node and npm for npm recipes. The backend uses `npm install --ignore-scripts` including pinned extra packages. Transitive npm dependencies can change. Some tools require Java or Python at runtime. Provide Rust, Cargo and the native build toolchain for Cargo recipes. Cargo runs upstream build code.
-- The MATLAB language server needs an explicit `build = "true"` to run npm ci and the package script from the verified source archive. The backend never executes registry shell snippets.
-- Registry archives and indexes are pinned by SHA-256. Direct downloads require a digest in `artifacts.json` or a SHA-256 digest from the GitHub release API. The latter checks the current release, can be rate limited and does not pin it against replacement. The expired JDTLS snapshot URL is mapped to the Eclipse 1.64.0 milestone build in `artifacts.json`.
+- `latest` follows the current Mason recipe. Each version lookup after the shared five-minute cache expires checks the [latest registry checksums](https://github.com/mason-org/mason-registry/releases/latest/download/checksums.txt). Both the archive and its JSON must match. A changed digest causes a new download. No plugin release or scheduled job is needed.
+- mise also caches remote versions. Run `mise upgrade` to update installed tools. For a forced refresh after an upstream change, clear the mise cache with `mise cache clear` before upgrading. `mise plugins update mason` updates the backend code.
+- Mason normally advertises one current version per package. The backend can reuse a previously resolved version while its verified index is still cached. Fresh machines cannot reconstruct arbitrary old versions. Pinning the plugin revision only selects plugin code.
+- Upstream prereleases such as tsgo need `prerelease = true` on that tool. The registry does not supply per-version release timestamps to mise.
+
+## Supported recipes
+
+Target selection uses mise's OS, architecture and Linux libc. Package availability depends on Mason's published assets. Unsupported targets, templates, builds and sources fail explicitly.
+
+- GitHub assets and generic HTTPS downloads require a SHA-256 from the GitHub release API, a publisher sidecar or [known artifact hashes](artifacts.json). The API can be rate limited. A new upstream artifact without a usable digest will stop installation. The expired JDTLS archive URL maps to an Eclipse milestone of the same version.
+- npm recipes require Node and npm. They install exact direct dependencies, including extra packages, with lifecycle scripts disabled. Transitive dependencies can change. Cargo recipes require a Rust toolchain and can run build scripts.
+- The MATLAB server requires `"mason:matlab-language-server" = { version = "latest", build = "true" }`. This opts into a Git checkout of the registry commit and an npm build. No registry shell snippets are evaluated.
+- Native tools use relative links on Unix or executable directories on Windows. Scripts and renamed binaries can use launchers. Provide Python and Java for tools that need them. Unix uses chmod for missing execute bits and gzip for standalone gzip streams, which mise's Lua archive API does not handle.
 
 ## Tests
 
-Run the offline tests from the repository root.
+[CI](https://github.com/cotrin8672/mise-backend-mason/actions/workflows/test.yml) installs and executes real tools on all three OS families. Run the offline tests from the repository root with Neovim.
 
-```powershell
+```sh
 nvim --clean -i NONE -n --headless -l tests/recipes.lua
+nvim --clean -i NONE -n --headless -l tests/registry.lua
 ```
 
-For integration testing use an isolated mise data, state, cache and config directory. Link the checkout with `mise plugins link mason <absolute-checkout-path>`. Copy [tests/windows.toml](tests/windows.toml) to an empty test project as `mise.toml`. This fixture downloads large archives and runs Cargo and npm builds. Run `mise install` there, then `mise exec -- nvim --clean -i NONE -n --headless -l <absolute-path-to-tests/windows.lua>` to check command resolution and initialize the TypeScript, JSON and Lua servers over stdio.
+For the full Windows editor fixture, isolate mise's config, cache, state and data directories. Link the checkout with `mise plugins link mason <absolute-checkout-path>`. Copy [tests/windows.toml](tests/windows.toml) to an empty project as `mise.toml` and run `mise install`. The fixture downloads large archives and runs Cargo and npm builds. Run `mise exec -- nvim --clean -i NONE -n --headless -l <absolute-path-to-tests/windows.lua>` to verify command resolution and TypeScript, JSON and Lua LSP initialization.

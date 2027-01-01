@@ -2,12 +2,18 @@
 package.path = "lib/?.lua;" .. package.path
 local release, downloads, corrupt = 1, 0, false
 local fs = {}
+local modified = os.time()
+io.open = function(path)
+  return { write = function(_, value) fs[path] = value return true end, close = function() return true end }
+end
 local function hash(n) return ("%064x"):format(n) end
 local function join(a, b) return a .. "/" .. b end
 local latest = "https://github.com/mason-org/mason-registry/releases/latest/download/"
 
 package.loaded.file = {
   join_path = join, exists = function(p) return fs[p] ~= nil end,
+  stat = function(p) if fs[p] then return {is_file=true, modified=modified} end end,
+  list = function() return vim.tbl_keys(fs) end,
   read = function(p) return assert(fs[p]) end,
   move = function(a, b) fs[b], fs[a] = fs[a], nil end,
   mkdir = function(p) fs[p] = true end,
@@ -46,7 +52,10 @@ local function list() return PLUGIN:BackendListVersions({tool="demo"}).versions[
 assert(list() == "1.0.0")
 assert(list() == "1.0.0" and downloads == 1)
 release = 2
+assert(list() == "1.0.0" and downloads == 1)
+modified = os.time() - 301
 assert(list() == "2.0.0" and downloads == 2)
+assert(require("registry").get("demo", "1.0.0").version == "1.0.0")
 release, corrupt = 3, true
 assert(not pcall(list), "must not install corrupt or stale metadata")
 corrupt = false

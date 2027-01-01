@@ -43,4 +43,20 @@ rejects(github, "pkg.exe.gz")
 rejects(github, "pkg.tar.zst")
 rejects(recipe.plan, registry.parse({source={id="pkg:github/test/foo@v1", build={run="echo test"}}}), win)
 rejects(recipe.plan, registry.parse({source={id="pkg:unknown/test@1"}}), win)
+local linux = recipe.targets({osType = "linux", archType = "amd64", envType = "gnu"})
+local musl = recipe.targets({osType = "linux", archType = "amd64", envType = "musl"})
+local mac = recipe.targets({osType = "darwin", archType = "arm64"})
+local assets = {
+  {target="unix", file="generic"},
+  {target="linux_x64", file="static"},
+  {target="linux_x64_gnu", file="glibc"},
+  {target={"darwin_arm64", "darwin_x64"}, file="mac"},
+}
+assert(recipe.select(assets, linux).file == "glibc")
+assert(recipe.select(assets, musl).file == "static")
+assert(recipe.select(assets, mac).file == "mac")
+rejects(recipe.select, assets, win)
+local gz = registry.parse({source={id="pkg:github/test/app@v1.0", asset={file="app.gz"}}, bin={app="app"}})
+local result = recipe.plan(gz, linux).downloads[1]
+assert(result.gzip and result.name == "app")
 print("recipe tests passed")

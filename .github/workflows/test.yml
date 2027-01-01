@@ -28,6 +28,8 @@ jobs:
           install: false
           cache: false
       - name: Install from the live registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           mise plugins link mason .
           mise install -j 4 mason:stylua mason:shfmt mason:taplo mason:prettier

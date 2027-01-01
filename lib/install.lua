@@ -7,7 +7,7 @@ local M = {}
 local function github_digest(info, asset)
   local url = "https://api.github.com/repos/" .. info.id .. "/releases/tags/" .. info.tag:gsub("/", "%%2F")
   local response = http.get({url = url, headers = {["User-Agent"] = "mise-backend-mason"}})
-  assert(response.status_code == 200, "Cannot get GitHub release digest: " .. url)
+  assert(response.status_code == 200, "GitHub returned HTTP " .. response.status_code .. " for " .. url)
   for _, item in ipairs(json.decode(response.body).assets) do
     if item.name == asset and type(item.digest) == "string" then
       return item.digest:match("^sha256:(%x+)$")

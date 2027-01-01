@@ -26,14 +26,24 @@ local function cached(dir, sha)
   end
 end
 
+-- Lua states in separate mise processes can start with identical random
+-- sequences. Use the OS-generated name but keep moves on the cache volume.
+local function staging(dir, name)
+  local path = os.tmpname()
+  if RUNTIME.osType ~= "windows" then os.remove(path) end
+  local suffix = assert(path:match("[^/\\]+$"))
+  local tmp = join(dir, "staging-" .. name .. "-" .. suffix)
+  assert(not file.exists(tmp), "Registry staging collision")
+  file.mkdir(tmp)
+  return tmp
+end
+
 local function refresh(dir, name)
   local digest = require("checksum").digest
   -- Recheck the manifest if a release changes between the two requests.
   for attempt = 1, 2 do
     local index_sha, zip_sha = checksums()
-    local tmp = join(dir, ("staging-%s-%d-%d"):format(name, math.random(1, 999999999), math.random(1, 999999999)))
-    assert(not file.exists(tmp), "Registry staging collision")
-    file.mkdir(tmp)
+    local tmp = staging(dir, name)
     local ok, result = pcall(function()
       local data = cached(dir, index_sha)
       if not data then
@@ -110,6 +120,10 @@ function M.get(name, version)
   end
   info = lookup(refresh(dir, name), name)
   assert(info, "Unknown Mason package: " .. name .. " (use the registry package name, not the binary name)")
+  if version and version ~= info.version then
+    error("Mason currently publishes " .. info.version .. ", requested " .. version
+      .. ". Check the configured version or run mise cache clear mason:" .. name .. " and retry.")
+  end
   return info
 end
 

@@ -33,6 +33,18 @@ jobs:
         run: |
           mise plugins link mason .
           mise install -j 4 mason:stylua mason:shfmt mason:taplo mason:prettier
+      - name: Resolve the same tool concurrently with a cold cache
+        shell: pwsh
+        run: |
+          $env:MISE_CACHE_DIR = Join-Path $env:RUNNER_TEMP 'concurrent-cache'
+          $versions = 1..5 | ForEach-Object -Parallel {
+            $version = mise ls-remote mason:stylua
+            if ($LASTEXITCODE -ne 0) { throw 'Failed version lookup' }
+            $version
+          }
+          if ($versions.Count -ne 5 -or ($versions | Sort-Object -Unique).Count -ne 1) {
+            throw "Inconsistent results: $versions"
+          }
       - name: Execute native, compressed and npm tools
         run: |
           mise exec mason:stylua -- stylua --version

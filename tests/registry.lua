@@ -60,4 +60,6 @@ release, corrupt = 3, true
 assert(not pcall(list), "must not install corrupt or stale metadata")
 corrupt = false
 assert(list() == "3.0.0")
+local ok, err = pcall(require("registry").get, "demo", "99.0.0")
+assert(not ok and tostring(err):find("requested 99.0.0", 1, true))
 print("registry update and verification tests passed")

@@ -3,28 +3,52 @@ local json = require("json")
 local join = file.join_path
 local M = {}
 
--- Publish a complete, immutable index. Parallel hooks can race on the first fetch.
+local latest = "https://github.com/mason-org/mason-registry/releases/latest/download/"
+
+-- Let mise control the lifetime of version listings. Cache only immutable content.
+local function checksums()
+  local response = require("http").get({url = latest .. "checksums.txt"})
+  assert(response.status_code == 200, "Mason registry checksums unavailable: " .. response.status_code)
+  local sums = {}
+  for line in response.body:gmatch("[^\r\n]+") do
+    local hash, name = line:match("^(%x+)%s+%*?(%S+)%s*$")
+    if hash and #hash == 64 then sums[name] = hash:lower() end
+  end
+  return assert(sums["registry.json"], "Missing registry checksum"),
+    assert(sums["registry.json.zip"], "Missing archive checksum")
+end
+
 local function index(name)
-  local lock = json.decode(file.read(join(RUNTIME.pluginDirPath, "registry.lock.json")))
   local dir = assert(RUNTIME.cacheDirPath, "mise plugin cache unavailable")
-  local db = join(dir, lock.index_sha256 .. ".json")
   local digest = require("checksum").digest
-  if not file.exists(db) or digest(db, "sha256") ~= lock.index_sha256 then
+  -- A release can change between the checksums and archive requests.
+  for attempt = 1, 2 do
+    local index_sha, zip_sha = checksums()
+    local db = join(dir, index_sha .. ".json")
+    if file.exists(db) and digest(db, "sha256") == index_sha then
+      return json.decode(file.read(db))
+    end
     local tmp = join(dir, ("staging-%s-%d-%d"):format(name, math.random(1, 999999999), math.random(1, 999999999)))
     assert(not file.exists(tmp), "Registry staging collision")
     file.mkdir(tmp)
-    local zip = join(tmp, "registry.zip")
-    local url = "https://github.com/mason-org/mason-registry/releases/download/" .. lock.release .. "/registry.json.zip"
-    require("http").download_file({url = url}, zip)
-    assert(digest(zip, "sha256") == lock.sha256, "Mason registry checksum mismatch")
-    require("archiver").decompress(zip, tmp)
-    local src = join(tmp, "registry.json")
-    assert(digest(src, "sha256") == lock.index_sha256, "Mason index checksum mismatch")
-    local ok, err = pcall(file.move, src, db)
-    if not ok and (not file.exists(db) or digest(db, "sha256") ~= lock.index_sha256) then error(err) end
+    local ok, result = pcall(function()
+      local zip = join(tmp, "registry.zip")
+      require("http").download_file({url = latest .. "registry.json.zip"}, zip)
+      if digest(zip, "sha256") ~= zip_sha then return nil end
+      require("archiver").decompress(zip, tmp)
+      local src = join(tmp, "registry.json")
+      assert(digest(src, "sha256") == index_sha, "Mason index checksum mismatch")
+      local data = json.decode(file.read(src))
+      -- Another concurrent install may have published the same verified index.
+      local moved, err = pcall(file.move, src, db)
+      if not moved and (not file.exists(db) or digest(db, "sha256") ~= index_sha) then error(err) end
+      return data
+    end)
     file.remove(tmp, {recursive = true})
+    if not ok then error(result) end
+    if result then return result end
   end
-  return json.decode(file.read(db))
+  error("Mason registry archive does not match the published checksums")
 end
 
 function M.parse(pkg)

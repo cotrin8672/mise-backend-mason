@@ -20,13 +20,23 @@ local function download(info, entry, ctx, payload, lock)
   assert(url:match("^https://"), "Only HTTPS downloads are supported")
   local digest = lock.hashes[url]
   if not digest and entry.asset then digest = github_digest(info, entry.asset) end
+  if not digest then
+    local response = http.try_get({url = url .. ".sha256"})
+    if response and response.status_code == 200 then
+      digest = (response.body .. " "):match("^%s*(%x+)%s")
+    end
+  end
   assert(digest and digest:match("^%x+$") and #digest == 64, "No trusted SHA-256 for " .. url)
   local archive = entry.archive
   local dest = archive and join(ctx.download_path, archive) or join(payload, entry.name)
   if archive or entry.name:find("/") then file.mkdir(dest:match("^(.+)[/\\]")) end
+  if entry.gzip then dest = dest .. ".gz" end
   http.download_file({url = url}, dest)
   assert(require("checksum").digest(dest, "sha256") == digest:lower(), "SHA-256 mismatch: " .. url)
-  if archive then
+  if entry.gzip then
+    -- mise archiver handles tar.gz, not a standalone gzip stream.
+    require("cmd").exec("gzip -d ./" .. entry.name .. ".gz", {cwd = payload})
+  elseif archive then
     local dir = entry.into and join(payload, entry.into) or payload
     file.mkdir(dir)
     require("archiver").decompress(dest, dir, {strip_components = entry.strip or 0})

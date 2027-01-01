@@ -4,6 +4,7 @@ package.loaded.file = {join_path = vim.fs.joinpath}
 package.loaded.json = vim.json
 local registry = require("registry")
 local recipe = require("recipe")
+local win = recipe.targets({osType = "windows", archType = "amd64"})
 
 local function rejects(fn, ...)
   local ok = pcall(fn, ...)
@@ -24,13 +25,13 @@ assert(info.version == "2.3" and info.tag == "cli/v2.3")
 assert(recipe.render('{{ version | strip_prefix "v" }}', "v1.2.3") == "1.2.3")
 rejects(recipe.render, "{{unknown}}", "v1")
 assert(recipe.select({{file="x"}, {target="win",file="y"},
-  {target={"linux_x64","win_x64"},file="z"}}, "x64").file == "z")
-rejects(recipe.select, {{target="linux_x64", file="x"}}, "x64")
+  {target={"linux_x64","win_x64"},file="z"}}, win).file == "z")
+rejects(recipe.select, {{target="linux_x64", file="x"}}, win)
 
 local function github(asset)
   local pkg = {source={id="pkg:github/test/app@v1.0",asset={file=asset}},
     bin={app="{{source.asset.file}}"}}
-  return recipe.plan(registry.parse(pkg), "x64")
+  return recipe.plan(registry.parse(pkg), win)
 end
 local p = github("a-{{version}}.ZIP:libexec/").downloads[1]
 assert(p.asset == "a-v1.0.ZIP" and p.archive == "a-v1.0.zip" and p.into == "libexec")
@@ -40,6 +41,6 @@ assert(github("app-{{version}}.exe:app.exe").bins.app == "app.exe")
 rejects(github, "unsafe.zip:../")
 rejects(github, "pkg.exe.gz")
 rejects(github, "pkg.tar.zst")
-rejects(recipe.plan, registry.parse({source={id="pkg:github/test/foo@v1", build={run="echo test"}}}), "x64")
-rejects(recipe.plan, registry.parse({source={id="pkg:unknown/test@1"}}), "x64")
+rejects(recipe.plan, registry.parse({source={id="pkg:github/test/foo@v1", build={run="echo test"}}}), win)
+rejects(recipe.plan, registry.parse({source={id="pkg:unknown/test@1"}}), win)
 print("recipe tests passed")

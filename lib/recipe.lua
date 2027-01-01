@@ -1,7 +1,23 @@
 -- Interpret data, never evaluate template expressions or registry shell snippets.
 local M = {}
 
-function M.select(spec, arch)
+-- Match Mason's target names, including platform fallbacks and Linux libc.
+function M.targets(runtime)
+  local os = ({windows = "win", darwin = "darwin", linux = "linux"})[runtime.osType]
+  local arch = ({amd64 = "x64", x86_64 = "x64", arm64 = "arm64", aarch64 = "arm64",
+    x86 = "x86", ["386"] = "x86", arm = "arm", armv7 = "armv7", riscv64 = "riscv64"})[runtime.archType]
+  assert(os and arch, "Unsupported platform: " .. runtime.osType .. "/" .. runtime.archType)
+  local target = os .. "_" .. arch
+  local ranks = {["*"] = 1, [os] = 3, [target] = 4}
+  if os ~= "win" then ranks.unix = 2 end
+  if os == "linux" and runtime.envType then
+    target = target .. "_" .. runtime.envType
+    ranks[target] = 5
+  end
+  return {name = target, ranks = ranks, windows = os == "win"}
+end
+
+function M.select(spec, platform)
   assert(type(spec) == "table", "Missing asset or download")
   if spec.file or spec.files then spec = {spec} end
   local winner, rank = nil, 0
@@ -9,11 +25,11 @@ function M.select(spec, arch)
     local targets = item.target or "*"
     if type(targets) == "string" then targets = {targets} end
     for _, target in ipairs(targets) do
-      local score = target == "win_" .. arch and 3 or target == "win" and 2 or target == "*" and 1 or 0
+      local score = platform.ranks[target] or 0
       if score > rank then winner, rank = item, score end
     end
   end
-  return assert(winner, "No Mason download for win_" .. arch)
+  return assert(winner, "No Mason download for " .. platform.name)
 end
 
 function M.render(text, tag, fields)
@@ -38,16 +54,21 @@ function M.path(s)
   return s
 end
 
-function M.plan(info, arch)
+function M.plan(info, platform)
   local plan = {downloads = {}, bins = {}}
   local tag, source = info.tag, info.pkg.source
   local fields = {}
   if info.kind == "generic" then
-    local item = M.select(source.download, arch)
+    local item = M.select(source.download, platform)
     for filename, url in pairs(item.files) do
       table.insert(plan.downloads, {name = M.path(filename), url = M.render(url, tag)})
     end
-    if item.bin then fields["source.download.bin"] = M.render(item.bin, tag) end
+    if item.bin then
+      -- One Kotlin Linux ARM64 recipe contains an extra opening brace.
+      local bin = item.bin
+      if info.pkg.name == "kotlin-lsp" then bin = bin:gsub("{{{", "{{") end
+      fields["source.download.bin"] = M.render(bin, tag)
+    end
   elseif info.kind == "github" and source.build then
     -- Only this audited npm workflow is supported. Do not execute source.build.run.
     local run = source.build.run
@@ -57,7 +78,7 @@ function M.plan(info, arch)
     plan.downloads[1] = {name = "source.zip", strip = 1,
       url = "https://codeload.github.com/" .. info.id .. "/zip/" .. tag}
   elseif info.kind == "github" then
-    local item = M.select(source.asset, arch)
+    local item = M.select(source.asset, platform)
     local asset = M.render(item.file, tag)
     local remote, name = asset:match("^([^:]+):(.+)$")
     local into
@@ -79,6 +100,9 @@ function M.plan(info, arch)
       entry.archive = src
     elseif src:match("%.vsix$") or src:match("%.tgz$") then
       entry.archive = src .. (src:match("%.tgz$") and ".tar.gz" or ".zip")
+    elseif src:match("%.gz$") and not platform.windows and not entry.into then
+      entry.gzip = true
+      entry.name = M.path(entry.name:gsub("%.[Gg][Zz]$", ""))
     elseif entry.into or src:match("%.tar$") or src:match("%.zst$") or src:match("%.gz$") or src:match("%.xz$") or src:match("%.7z$") or src:match("%.bz2$") then
       error("Unsupported archive: " .. src)
     end

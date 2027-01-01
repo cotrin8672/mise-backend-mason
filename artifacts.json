@@ -17,6 +17,12 @@
     "https://projectlombok.org/downloads/lombok.jar": "85477a4655ebb2c074a9099cfb749be454449fee564d4282610df1b85f7c508b",
     "https://download.jetbrains.com/language-server/kotlin-server/271.6135.0/kotlin-server-271.6135.0.win.zip": "2f64aa45b87fc5defde63ca67c1bd63eda582a4b2c352f39901201ebc6316e0f",
     "https://codeload.github.com/mathworks/MATLAB-language-server/zip/3997ef66d0ca3b9e4099e33e1014cfa03029898f": "dd358490b8caaa0ac642290d5ceb6234ef5480d0fd321441ea5e63007cb87734",
-    "https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz": "3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd"
+    "https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz": "3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd",
+    "https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-darwin-aarch64.gz": "713734314c3e71894b9e77513c5349835eefbd52908445a0d73b0c7dc469347d",
+    "https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-darwin-x86_64.gz": "898122cde3a0b1cd1cbc2d52d3624f23338218c91b5ddb71518236a4c2c10ef2",
+    "https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-aarch64.gz": "033681d01eec8376c3fd38fa3703c79316f5e14bb013d859943b60a07bccdcc3",
+    "https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-armv7.gz": "6b728896afe2573522f38b8e668b1ff40eb5928fd9d6d0c253ecae508274d417",
+    "https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-x86_64.gz": "8fe196b894ccf9072f98d4e1013a180306e17d244830b03986ee5e8eabeb6156",
+    "https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-x86.gz": "0697de769829a060a61f36ad234f6a10f757b3be12ba2b45e3c9bfec2831f05b"
   }
 }

@@ -43,4 +43,4 @@ Run the offline tests from the repository root.
 nvim --clean -i NONE -n --headless -l tests/recipes.lua
 ```
 
-For integration testing use an isolated mise data, state, cache and config directory. Link the checkout with `mise plugins link mason <absolute-checkout-path>`. Copy [tests/windows.toml](tests/windows.toml) to an empty test project as `mise.toml`. This fixture downloads large archives and runs Cargo and npm builds. Run `mise install` there, then `mise exec -- nvim --clean -i NONE -n --headless -l <absolute-path-to-tests/windows.lua>` to check command resolution. This does not exercise every language server protocol.
+For integration testing use an isolated mise data, state, cache and config directory. Link the checkout with `mise plugins link mason <absolute-checkout-path>`. Copy [tests/windows.toml](tests/windows.toml) to an empty test project as `mise.toml`. This fixture downloads large archives and runs Cargo and npm builds. Run `mise install` there, then `mise exec -- nvim --clean -i NONE -n --headless -l <absolute-path-to-tests/windows.lua>` to check command resolution and initialize the TypeScript, JSON and Lua servers over stdio.
